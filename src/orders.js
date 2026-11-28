@@ -1,4 +1,5 @@
 const express = require('express');
+const { codRoutes } = require('./cod');
 
 const CURRENCIES = ['RON', 'EUR'];
 const MAX_ITEMS = 50;
@@ -106,6 +107,8 @@ function ordersRouter(pool, { requireAdmin, limitOrders }) {
 
   // everything below is for the shop owner only, including routes added later
   router.use(requireAdmin);
+
+  codRoutes(router, pool, toApi);
 
   router.get('/', async (req, res) => {
     const limit = req.query.limit === undefined ? 20 : Number(req.query.limit);
