@@ -39,3 +39,16 @@ resource "azurerm_key_vault_secret" "database_url" {
 
   depends_on = [azurerm_role_assignment.operator_manages_secrets]
 }
+
+resource "random_password" "admin_api_key" {
+  length  = 48
+  special = false
+}
+
+resource "azurerm_key_vault_secret" "admin_api_key" {
+  name         = "admin-api-key"
+  key_vault_id = azurerm_key_vault.main.id
+  value        = random_password.admin_api_key.result
+
+  depends_on = [azurerm_role_assignment.operator_manages_secrets]
+}

@@ -33,3 +33,9 @@ output "subscription_id" {
   value     = data.azurerm_client_config.current.subscription_id
   sensitive = true
 }
+
+# read it with: terraform output -raw admin_api_key
+output "admin_api_key" {
+  value     = random_password.admin_api_key.result
+  sensitive = true
+}

@@ -18,12 +18,14 @@ async function listen(app) {
 }
 
 // a migrated, empty database and a running app on a random port
-async function startTestApp() {
+const ADMIN_KEY = 'test-admin-key';
+
+async function startTestApp({ orderRateLimit = 1000 } = {}) {
   process.env.LOG_LEVEL = 'error';
   const pool = createPool(TEST_DATABASE_URL);
   await migrate(pool);
   await pool.query('truncate orders restart identity');
-  const http = await listen(createApp({ pool }));
+  const http = await listen(createApp({ pool, adminKey: ADMIN_KEY, orderRateLimit }));
   return {
     pool,
     baseUrl: http.baseUrl,
@@ -34,4 +36,4 @@ async function startTestApp() {
   };
 }
 
-module.exports = { startTestApp, listen };
+module.exports = { startTestApp, listen, ADMIN_KEY };
