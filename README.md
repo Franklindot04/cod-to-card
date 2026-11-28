@@ -58,3 +58,7 @@ npm test
 Every pull request runs lint, tests, a dependency audit, an image build and a vulnerability scan of the image. A merge to `main` also pushes the image to `ghcr.io/franklindot04/cod-to-card`, tagged with the commit and `latest`.
 
 Every third-party action is pinned to a full commit, not a version tag, because a tag can be moved to point at different code. Dependabot keeps the pins up to date.
+
+## Azure
+
+The Azure side is defined in `infra/azure/` with Terraform. Setup, costs and teardown are in [docs/azure.md](docs/azure.md).

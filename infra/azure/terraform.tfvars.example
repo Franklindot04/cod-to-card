@@ -1,0 +1,3 @@
+location    = "northeurope"
+image_tag   = "c895a4994acb8460b4831fbcd8a69709883a76a6"
+alert_email = "you@example.com"
