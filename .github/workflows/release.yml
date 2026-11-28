@@ -1,0 +1,90 @@
+name: release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to release, for example v0.1.0
+        type: string
+        required: true
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  REPOSITORY: franklindot04/cod-to-card
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  release:
+    name: release
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release-${{ inputs.tag || github.ref_name }}
+      cancel-in-progress: false
+    steps:
+      - name: check the version format
+        run: |
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "not a version tag: $TAG"; exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # same pin as ci
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: find the commit and make sure it is on main
+        run: |
+          commit=$(git rev-list -n 1 "refs/tags/$TAG")
+          git merge-base --is-ancestor "$commit" origin/main || { echo "$TAG is not on main"; exit 1; }
+          echo "COMMIT=$commit" >> "$GITHUB_ENV"
+          echo "$TAG points at $commit"
+
+      - name: add the version to the image built for that commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          accept='application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.v2+json'
+          base="https://$REGISTRY/v2/$REPOSITORY/manifests"
+
+          token=$(curl -fsS -u "release:$GH_TOKEN" \
+            "https://$REGISTRY/token?scope=repository:$REPOSITORY:pull,push" | jq -r .token)
+          echo "::add-mask::$token"
+
+          # fetch the exact manifest ci pushed for this commit, fails if there is none
+          curl -fsS -H "authorization: Bearer $token" -H "accept: $accept" \
+            -D headers.txt -o manifest.json "$base/$COMMIT"
+          content_type=$(grep -i '^content-type:' headers.txt | cut -d' ' -f2 | tr -d '\r')
+          source_digest=$(grep -i '^docker-content-digest:' headers.txt | cut -d' ' -f2 | tr -d '\r')
+
+          # put the same bytes back under the version, so the digest cannot change
+          curl -fsS -X PUT -H "authorization: Bearer $token" -H "content-type: $content_type" \
+            --data-binary @manifest.json "$base/$TAG" > /dev/null
+
+          release_digest=$(curl -fsSI -H "authorization: Bearer $token" -H "accept: $accept" "$base/$TAG" \
+            | grep -i '^docker-content-digest:' | cut -d' ' -f2 | tr -d '\r')
+
+          echo "commit tag:  $source_digest"
+          echo "version tag: $release_digest"
+          [ -n "$source_digest" ] && [ "$source_digest" = "$release_digest" ] || { echo "digests differ"; exit 1; }
+          echo "DIGEST=$source_digest" >> "$GITHUB_ENV"
+
+      - name: create the github release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "release $TAG already exists"
+            exit 0
+          fi
+          # notes cover the changes since the previous version, or everything for the first one
+          start=$(git describe --tags --abbrev=0 "$TAG^" 2>/dev/null || true)
+          extra=()
+          if [ -n "$start" ]; then extra=(--notes-start-tag "$start"); fi
+          gh release create "$TAG" --verify-tag --generate-notes --title "$TAG" "${extra[@]}" \
+            --notes "Image: \`ghcr.io/$REPOSITORY:$TAG\` (digest \`$DIGEST\`), the same image that was tested and deployed for commit \`$COMMIT\`."
