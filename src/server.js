@@ -17,7 +17,17 @@ async function main() {
   }
 
   const port = Number(process.env.PORT) || 3000;
-  const server = createApp({ pool }).listen(port, () => {
+  if (!process.env.ADMIN_API_KEY) {
+    logger.warn('ADMIN_API_KEY is not set, admin routes will refuse every request');
+  }
+
+  const app = createApp({
+    pool,
+    adminKey: process.env.ADMIN_API_KEY,
+    orderRateLimit: Number(process.env.ORDER_RATE_LIMIT) || 10,
+    trustProxyHops: Number(process.env.TRUST_PROXY_HOPS) || 0,
+  });
+  const server = app.listen(port, () => {
     logger.info('server listening', { port });
   });
 

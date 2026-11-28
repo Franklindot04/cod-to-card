@@ -1,6 +1,8 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
-const { startTestApp } = require('./helpers');
+const { startTestApp, ADMIN_KEY } = require('./helpers');
+
+const ADMIN = { authorization: `Bearer ${ADMIN_KEY}` };
 
 let ctx;
 
@@ -46,7 +48,7 @@ test('creates an order and works out the total on the server', async () => {
 
 test('reads an order back by id', async () => {
   const created = await (await post(validOrder())).json();
-  const res = await fetch(`${ctx.baseUrl}/orders/${created.id}`);
+  const res = await fetch(`${ctx.baseUrl}/orders/${created.id}`, { headers: ADMIN });
   assert.strictEqual(res.status, 200);
   assert.deepStrictEqual(await res.json(), created);
 });
@@ -54,7 +56,7 @@ test('reads an order back by id', async () => {
 test('lists orders newest first and respects the limit', async () => {
   await post(validOrder({ customer_name: 'First' }));
   await post(validOrder({ customer_name: 'Second' }));
-  const res = await fetch(`${ctx.baseUrl}/orders?limit=2`);
+  const res = await fetch(`${ctx.baseUrl}/orders?limit=2`, { headers: ADMIN });
   assert.strictEqual(res.status, 200);
   const { orders } = await res.json();
   assert.strictEqual(orders.length, 2);
@@ -63,13 +65,13 @@ test('lists orders newest first and respects the limit', async () => {
 });
 
 test('rejects a limit out of range', async () => {
-  const res = await fetch(`${ctx.baseUrl}/orders?limit=500`);
+  const res = await fetch(`${ctx.baseUrl}/orders?limit=500`, { headers: ADMIN });
   assert.strictEqual(res.status, 400);
 });
 
 test('returns 404 for an order that does not exist', async () => {
-  assert.strictEqual((await fetch(`${ctx.baseUrl}/orders/999999`)).status, 404);
-  assert.strictEqual((await fetch(`${ctx.baseUrl}/orders/abc`)).status, 404);
+  assert.strictEqual((await fetch(`${ctx.baseUrl}/orders/999999`, { headers: ADMIN })).status, 404);
+  assert.strictEqual((await fetch(`${ctx.baseUrl}/orders/abc`, { headers: ADMIN })).status, 404);
 });
 
 test('rejects an invalid order with every problem listed', async () => {

@@ -2,11 +2,17 @@ const path = require('path');
 const express = require('express');
 const logger = require('./logger');
 const { requestLogger } = require('./middleware/request-logger');
+const { requireAdmin } = require('./middleware/require-admin');
+const { rateLimit } = require('./middleware/rate-limit');
 const { ordersRouter } = require('./orders');
 
-function createApp({ pool }) {
+function createApp({ pool, adminKey, orderRateLimit = 10, trustProxyHops = 0 }) {
   const app = express();
   app.disable('x-powered-by');
+
+  // behind the azure ingress the client address arrives in x-forwarded-for.
+  // trust exactly as many proxies as really sit in front of the app
+  app.set('trust proxy', trustProxyHops);
 
   app.use(requestLogger);
   app.use(express.static(path.join(__dirname, '..', 'public')));
@@ -29,13 +35,19 @@ function createApp({ pool }) {
     }
   });
 
-  app.use('/orders', ordersRouter(pool));
+  app.use(
+    '/orders',
+    ordersRouter(pool, {
+      requireAdmin: requireAdmin(adminKey),
+      limitOrders: rateLimit({ windowMs: 60_000, max: orderRateLimit }),
+    }),
+  );
 
   app.use((req, res) => {
     res.status(404).json({ error: 'not_found' });
   });
 
-  // request bodies are never logged here, they hold names, phones and addresses
+  // request bodies and headers are never logged here, they hold personal data and keys
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {
     if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'invalid_json' });

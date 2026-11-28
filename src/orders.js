@@ -80,10 +80,10 @@ function toApi(row) {
   };
 }
 
-function ordersRouter(pool) {
+function ordersRouter(pool, { requireAdmin, limitOrders }) {
   const router = express.Router();
 
-  router.post('/', async (req, res) => {
+  router.post('/', limitOrders, async (req, res) => {
     const { errors, order } = validateOrder(req.body);
     if (errors) return res.status(400).json({ error: 'validation_failed', details: errors });
 
@@ -103,6 +103,9 @@ function ordersRouter(pool) {
 
     res.status(201).location(`/orders/${rows[0].id}`).json(toApi(rows[0]));
   });
+
+  // everything below is for the shop owner only, including routes added later
+  router.use(requireAdmin);
 
   router.get('/', async (req, res) => {
     const limit = req.query.limit === undefined ? 20 : Number(req.query.limit);
