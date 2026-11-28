@@ -1,14 +1,15 @@
 const { createApp } = require('./app');
+const logger = require('./logger');
 
 const port = Number(process.env.PORT) || 3000;
 const app = createApp();
 
 const server = app.listen(port, () => {
-  console.log(`server listening on port ${port}`);
+  logger.info('server listening', { port });
 });
 
 function shutdown(signal) {
-  console.log(`${signal} received, shutting down`);
+  logger.info('shutting down', { signal });
   server.close(() => process.exit(0));
 }
 
