@@ -1,23 +1,47 @@
 const path = require('path');
 const express = require('express');
+const logger = require('./logger');
 const { requestLogger } = require('./middleware/request-logger');
+const { ordersRouter } = require('./orders');
 
-function createApp() {
+function createApp({ pool }) {
   const app = express();
   app.disable('x-powered-by');
 
   app.use(requestLogger);
   app.use(express.static(path.join(__dirname, '..', 'public')));
+  app.use(express.json({ limit: '16kb' }));
 
-  // liveness: the process is up and can answer
+  // liveness: the process is up and can answer. never touches the database,
+  // so a database problem does not get the container restarted
   app.get('/health', (req, res) => {
     res.status(200).json({ status: 'ok', version: process.env.APP_VERSION || 'dev' });
   });
 
-  // readiness: the service can take traffic
-  // the database check gets added once orders are stored in Postgres
-  app.get('/ready', (req, res) => {
-    res.status(200).json({ status: 'ready' });
+  // readiness: the service can take traffic, which means the database answers
+  app.get('/ready', async (req, res) => {
+    try {
+      await pool.query('select 1');
+      res.status(200).json({ status: 'ready' });
+    } catch (err) {
+      logger.warn('readiness check failed', { request_id: req.id, reason: err.message });
+      res.status(503).json({ status: 'not_ready', reason: 'database' });
+    }
+  });
+
+  app.use('/orders', ordersRouter(pool));
+
+  app.use((req, res) => {
+    res.status(404).json({ error: 'not_found' });
+  });
+
+  // request bodies are never logged here, they hold names, phones and addresses
+  // eslint-disable-next-line no-unused-vars
+  app.use((err, req, res, next) => {
+    if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'invalid_json' });
+    if (err.type === 'entity.too.large') return res.status(413).json({ error: 'body_too_large' });
+    logger.error('request failed', { request_id: req.id, error: err.message });
+    res.status(500).json({ error: 'internal_error' });
   });
 
   return app;
