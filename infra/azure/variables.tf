@@ -24,3 +24,9 @@ variable "monthly_budget" {
   description = "Monthly budget for the resource group, in the billing currency"
   default     = 50
 }
+
+variable "github_repo" {
+  type        = string
+  description = "owner/name of the GitHub repo allowed to deploy"
+  default     = "Franklindot04/cod-to-card"
+}
