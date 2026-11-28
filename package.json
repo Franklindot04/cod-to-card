@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node src/server.js",
     "lint": "eslint .",
-    "test": "node --test"
+    "test": "node --test",
+    "migrate": "node src/migrate.js"
   },
   "repository": {
     "type": "git",
