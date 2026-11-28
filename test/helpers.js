@@ -1,0 +1,37 @@
+const { createPool } = require('../src/db');
+const { migrate } = require('../src/migrate');
+const { createApp } = require('../src/app');
+
+const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL || 'postgres://cod:cod@localhost:5433/cod_test';
+
+async function listen(app) {
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, () => resolve(s));
+  });
+  return {
+    baseUrl: `http://127.0.0.1:${server.address().port}`,
+    async close() {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    },
+  };
+}
+
+// a migrated, empty database and a running app on a random port
+async function startTestApp() {
+  process.env.LOG_LEVEL = 'error';
+  const pool = createPool(TEST_DATABASE_URL);
+  await migrate(pool);
+  await pool.query('truncate orders restart identity');
+  const http = await listen(createApp({ pool }));
+  return {
+    pool,
+    baseUrl: http.baseUrl,
+    async stop() {
+      await http.close();
+      await pool.end();
+    },
+  };
+}
+
+module.exports = { startTestApp, listen };
