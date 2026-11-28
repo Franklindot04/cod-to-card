@@ -1,17 +1,39 @@
 const { createApp } = require('./app');
+const { createPool } = require('./db');
+const { migrate } = require('./migrate');
 const logger = require('./logger');
 
-const port = Number(process.env.PORT) || 3000;
-const app = createApp();
+async function main() {
+  if (!process.env.DATABASE_URL) {
+    logger.error('DATABASE_URL is not set');
+    process.exit(1);
+  }
 
-const server = app.listen(port, () => {
-  logger.info('server listening', { port });
-});
+  const pool = createPool(process.env.DATABASE_URL);
+  pool.on('error', (err) => logger.error('idle database connection failed', { error: err.message }));
 
-function shutdown(signal) {
-  logger.info('shutting down', { signal });
-  server.close(() => process.exit(0));
+  if (process.env.RUN_MIGRATIONS !== 'false') {
+    await migrate(pool);
+  }
+
+  const port = Number(process.env.PORT) || 3000;
+  const server = createApp({ pool }).listen(port, () => {
+    logger.info('server listening', { port });
+  });
+
+  function shutdown(signal) {
+    logger.info('shutting down', { signal });
+    server.close(async () => {
+      await pool.end();
+      process.exit(0);
+    });
+  }
+
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
-process.on('SIGTERM', () => shutdown('SIGTERM'));
-process.on('SIGINT', () => shutdown('SIGINT'));
+main().catch((err) => {
+  logger.error('startup failed', { error: err.message });
+  process.exit(1);
+});

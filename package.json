@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node src/server.js",
     "lint": "eslint .",
-    "test": "node --test"
+    "test": "node --test --test-concurrency=1 test/*.test.js",
+    "migrate": "node src/migrate.js"
   },
   "repository": {
     "type": "git",
@@ -24,7 +25,8 @@
     "node": ">=20"
   },
   "dependencies": {
-    "express": "^5.3.0"
+    "express": "^5.3.0",
+    "pg": "^8.23.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

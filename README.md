@@ -64,3 +64,37 @@ Every third-party action is pinned to a full commit, not a version tag, because 
 The Azure side is defined in `infra/azure/` with Terraform. Setup, costs and teardown are in [docs/azure.md](docs/azure.md).
 
 Merges to `main` deploy automatically. How that works, and how to roll back, is in [docs/azure.md](docs/azure.md#deploys).
+
+## Orders API
+
+| Method and path | What it does |
+|---|---|
+| `POST /orders` | create a cash on delivery order |
+| `GET /orders?limit=20` | newest orders first, limit 1 to 100 |
+| `GET /orders/:id` | one order |
+
+Money is stored as whole minor units (bani for RON, cents for EUR), so `2500` means 25.00. The server works out the total from the items and ignores any amount sent by the caller.
+
+```bash
+curl -X POST localhost:3000/orders -H 'content-type: application/json' -d '{
+  "customer_name": "Test Customer",
+  "customer_phone": "+40 700 000 000",
+  "delivery_address": "Test Street 1, Test City",
+  "items": [{ "name": "Notebook", "quantity": 2, "unit_price_minor": 2500 }]
+}'
+```
+
+Invalid requests get a `400` with every problem listed under `details`.
+
+The service now needs Postgres. `docker compose up --build` is the easiest way to run it. Migrations in `migrations/` run on startup and are tracked in `schema_migrations`. A Postgres advisory lock keeps two replicas from running them at once. To run them on their own, use `npm run migrate`.
+
+`/ready` checks the database and answers `503` when it cannot reach it. `/health` never touches the database, so a database problem takes a replica out of rotation without restarting it.
+
+### Tests
+
+The tests use a real Postgres:
+
+```bash
+docker run -d --name cod-test-db -e POSTGRES_USER=cod -e POSTGRES_PASSWORD=cod -e POSTGRES_DB=cod_test -p 5433:5432 postgres:17-alpine
+npm test
+```
