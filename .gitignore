@@ -2,3 +2,11 @@ node_modules/
 logs/
 .env
 .DS_Store
+
+# terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+terraform.tfvars
+crash.log
