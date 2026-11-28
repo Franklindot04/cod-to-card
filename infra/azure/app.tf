@@ -18,6 +18,12 @@ resource "azurerm_container_app" "app" {
     identity            = azurerm_user_assigned_identity.app.id
   }
 
+  secret {
+    name                = "admin-api-key"
+    key_vault_secret_id = azurerm_key_vault_secret.admin_api_key.versionless_id
+    identity            = azurerm_user_assigned_identity.app.id
+  }
+
   ingress {
     external_enabled = true
     target_port      = 3000
@@ -51,6 +57,22 @@ resource "azurerm_container_app" "app" {
       env {
         name        = "DATABASE_URL"
         secret_name = "database-url"
+      }
+
+      env {
+        name        = "ADMIN_API_KEY"
+        secret_name = "admin-api-key"
+      }
+
+      # azure container apps ingress is the one proxy in front of the app
+      env {
+        name  = "TRUST_PROXY_HOPS"
+        value = "1"
+      }
+
+      env {
+        name  = "ORDER_RATE_LIMIT"
+        value = "10"
       }
 
       liveness_probe {
