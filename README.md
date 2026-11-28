@@ -29,3 +29,19 @@ The server listens on port 3000. Set `PORT` to use another one.
 The service writes one JSON line per request to standard output, with the time, level, request id, method, path, status and duration in milliseconds. Every response carries an `x-request-id` header, taken from the incoming request when it is a safe value and generated otherwise. Query strings are not logged.
 
 Set `LOG_LEVEL` to `error`, `warn`, `info` (the default) or `debug`. Responses with a 4xx status are logged as warnings and 5xx as errors.
+
+## Running with Docker
+
+Copy the example settings and set a real database password:
+
+```bash
+cp .env.example .env
+```
+
+Then start everything:
+
+```bash
+docker compose up --build
+```
+
+This starts the service on port 3000 together with a Postgres database. The `.env` file is ignored by git, so the password never gets committed. To stop everything, use `docker compose down`. Add `-v` to also delete the stored database data.
