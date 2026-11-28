@@ -1,5 +1,7 @@
 # cod-to-card
 
+![ci](https://github.com/Franklindot04/cod-to-card/actions/workflows/ci.yml/badge.svg)
+
 A small cash-on-delivery order service that grows into bank transfer and card payments, built one stage at a time.
 
 ## Status
@@ -45,3 +47,14 @@ docker compose up --build
 ```
 
 This starts the service on port 3000 together with a Postgres database. The `.env` file is ignored by git, so the password never gets committed. To stop everything, use `docker compose down`. Add `-v` to also delete the stored database data.
+
+## Tests and CI
+
+```bash
+npm run lint
+npm test
+```
+
+Every pull request runs lint, tests, a dependency audit, an image build and a vulnerability scan of the image. A merge to `main` also pushes the image to `ghcr.io/franklindot04/cod-to-card`, tagged with the commit and `latest`.
+
+Every third-party action is pinned to a full commit, not a version tag, because a tag can be moved to point at different code. Dependabot keeps the pins up to date.

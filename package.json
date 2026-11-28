@@ -4,7 +4,9 @@
   "description": "A small cash-on-delivery order service that grows into card payments",
   "main": "src/server.js",
   "scripts": {
-    "start": "node src/server.js"
+    "start": "node src/server.js",
+    "lint": "eslint .",
+    "test": "node --test"
   },
   "repository": {
     "type": "git",
@@ -23,5 +25,10 @@
   },
   "dependencies": {
     "express": "^5.3.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "globals": "^17.14.0"
   }
 }
