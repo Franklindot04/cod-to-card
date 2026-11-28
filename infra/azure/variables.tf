@@ -25,8 +25,8 @@ variable "monthly_budget" {
   default     = 50
 }
 
-variable "github_repo" {
+variable "github_oidc_repo" {
   type        = string
-  description = "owner/name of the GitHub repo allowed to deploy"
-  default     = "Franklindot04/cod-to-card"
+  description = "The repo as GitHub writes it in the OIDC subject: owner@owner_id/name@repo_id. Using ids keeps the trust valid across renames."
+  default     = "Franklindot04@244808567/cod-to-card@1104061179"
 }
