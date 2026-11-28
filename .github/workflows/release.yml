@@ -11,7 +11,7 @@ on:
         required: true
 
 permissions:
-  contents: write
+  contents: read
   packages: write
 
 env:
@@ -74,17 +74,12 @@ jobs:
           [ -n "$source_digest" ] && [ "$source_digest" = "$release_digest" ] || { echo "digests differ"; exit 1; }
           echo "DIGEST=$source_digest" >> "$GITHUB_ENV"
 
-      - name: create the github release
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: summary
         run: |
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            echo "release $TAG already exists"
-            exit 0
-          fi
-          # notes cover the changes since the previous version, or everything for the first one
-          start=$(git describe --tags --abbrev=0 "$TAG^" 2>/dev/null || true)
-          extra=()
-          if [ -n "$start" ]; then extra=(--notes-start-tag "$start"); fi
-          gh release create "$TAG" --verify-tag --generate-notes --title "$TAG" "${extra[@]}" \
-            --notes "Image: \`ghcr.io/$REPOSITORY:$TAG\` (digest \`$DIGEST\`), the same image that was tested and deployed for commit \`$COMMIT\`."
+          {
+            echo "### $TAG image is ready"
+            echo ""
+            echo "- image: \`ghcr.io/$REPOSITORY:$TAG\`"
+            echo "- digest: \`$DIGEST\`"
+            echo "- commit: \`$COMMIT\`"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -126,7 +126,13 @@ git tag -a v0.3.0 -m "short summary of what changed"
 git push origin v0.3.0
 ```
 
-The release workflow does not rebuild anything. It takes the image CI already built, scanned and deployed for that commit, adds the version as a second tag on the same manifest, checks that both tags have the same digest, and creates a GitHub release with notes from the merged pull requests.
+The release workflow does not rebuild anything. It takes the image CI already built, scanned and deployed for that commit, adds the version as a second tag on the same manifest and checks that both tags have the same digest. The release page is then created with:
+
+```bash
+scripts/release-page.sh v0.3.0
+```
+
+The script checks the digests again and adds the image, its digest and the merged pull requests to the page.
 
 To deploy or roll back to a release, deploy its commit:
 
