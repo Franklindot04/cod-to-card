@@ -23,3 +23,9 @@ The server listens on port 3000. Set `PORT` to use another one.
 | `/cod.html` | new cash on delivery order page |
 | `/health` | liveness check |
 | `/ready` | readiness check |
+
+## Logging
+
+The service writes one JSON line per request to standard output, with the time, level, request id, method, path, status and duration in milliseconds. Every response carries an `x-request-id` header, taken from the incoming request when it is a safe value and generated otherwise. Query strings are not logged.
+
+Set `LOG_LEVEL` to `error`, `warn`, `info` (the default) or `debug`. Responses with a 4xx status are logged as warnings and 5xx as errors.
