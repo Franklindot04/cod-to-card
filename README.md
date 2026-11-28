@@ -62,3 +62,5 @@ Every third-party action is pinned to a full commit, not a version tag, because 
 ## Azure
 
 The Azure side is defined in `infra/azure/` with Terraform. Setup, costs and teardown are in [docs/azure.md](docs/azure.md).
+
+Merges to `main` deploy automatically. How that works, and how to roll back, is in [docs/azure.md](docs/azure.md#deploys).

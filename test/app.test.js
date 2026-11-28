@@ -24,7 +24,9 @@ after(async () => {
 test('GET /health returns ok', async () => {
   const res = await fetch(`${baseUrl}/health`);
   assert.strictEqual(res.status, 200);
-  assert.deepStrictEqual(await res.json(), { status: 'ok' });
+  const body = await res.json();
+  assert.strictEqual(body.status, 'ok');
+  assert.strictEqual(typeof body.version, 'string');
 });
 
 test('GET /ready returns ready', async () => {

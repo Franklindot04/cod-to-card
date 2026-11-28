@@ -22,6 +22,10 @@ RUN rm -rf /usr/local/lib/node_modules/npm \
            /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
            /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-*
 
+# the commit this image was built from, reported by /health
+ARG GIT_SHA=dev
+ENV APP_VERSION=$GIT_SHA
+
 # run as the unprivileged user that ships with the base image
 USER node
 

@@ -11,7 +11,7 @@ function createApp() {
 
   // liveness: the process is up and can answer
   app.get('/health', (req, res) => {
-    res.status(200).json({ status: 'ok' });
+    res.status(200).json({ status: 'ok', version: process.env.APP_VERSION || 'dev' });
   });
 
   // readiness: the service can take traffic
