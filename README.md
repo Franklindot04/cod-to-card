@@ -139,3 +139,38 @@ To deploy or roll back to a release, deploy its commit:
 ```bash
 gh workflow run deploy-azure.yml -f image_tag=$(git rev-list -n 1 v0.2.0)
 ```
+
+## Cash on delivery flow
+
+~~~
+placed -> shipped -> delivered -> cash_collected -> cash_handed_over
+             \-> refused -> returned
+~~~
+
+| Method and path | What it does |
+|---|---|
+| `POST /orders/:id/status` | move an order to its next status |
+| `GET /orders/:id/history` | every status change and the cash record |
+| `GET /orders/outstanding-cash` | cash not in the shop's hands yet, per currency |
+
+All three need the admin key.
+
+| Moving to | Needs |
+|---|---|
+| `shipped` | `courier_name` |
+| `cash_collected` | `amount_collected_minor`, the amount actually collected |
+| `cash_handed_over` | `received_by` |
+
+Any status change can carry an optional `note`. A move that skips a step or goes backwards gets a `409` with the moves allowed from the current status.
+
+~~~bash
+curl -X POST localhost:3000/orders/1/status \
+  -H "authorization: Bearer $ADMIN_API_KEY" -H 'content-type: application/json' \
+  -d '{"status":"shipped","courier_name":"Courier One"}'
+~~~
+
+When the collected amount differs from the order total, the order shows `amount_mismatch: true`, the outstanding cash summary counts it, and a warning is logged with the order id and both amounts.
+
+The outstanding cash summary splits money into two groups. `in_transit` is shipped or delivered orders whose cash has not been collected yet. `with_couriers` is cash collected but not handed over yet. Refused, returned and handed over orders are not counted.
+
+Each status change runs in one transaction that locks the order row, so two changes to the same order cannot interleave.

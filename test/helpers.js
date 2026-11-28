@@ -24,7 +24,7 @@ async function startTestApp({ orderRateLimit = 1000 } = {}) {
   process.env.LOG_LEVEL = 'error';
   const pool = createPool(TEST_DATABASE_URL);
   await migrate(pool);
-  await pool.query('truncate orders restart identity');
+  await pool.query('truncate orders restart identity cascade');
   const http = await listen(createApp({ pool, adminKey: ADMIN_KEY, orderRateLimit }));
   return {
     pool,
