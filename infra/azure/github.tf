@@ -15,7 +15,7 @@ resource "azuread_application_federated_identity_credential" "github_azure_env" 
   description    = "Deploys from the azure environment of the GitHub repo"
   audiences      = ["api://AzureADTokenExchange"]
   issuer         = "https://token.actions.githubusercontent.com"
-  subject        = "repo:${var.github_repo}:environment:azure"
+  subject        = "repo:${var.github_oidc_repo}:environment:azure"
 }
 
 # read the resource group, change only the container app
