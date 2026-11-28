@@ -32,7 +32,7 @@ async function migrate(pool) {
         logger.info('migration applied', { migration: file });
       } catch (err) {
         await client.query('rollback');
-        throw new Error(`migration ${file} failed: ${err.message}`);
+        throw new Error(`migration ${file} failed: ${err.message}`, { cause: err });
       }
     }
   } finally {
