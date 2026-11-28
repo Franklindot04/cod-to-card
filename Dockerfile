@@ -14,6 +14,14 @@ COPY package.json ./
 COPY src ./src
 COPY public ./public
 
+# the running service only needs node, so drop the package managers that come
+# with the base image. this removes their bundled dependencies from the image
+# and keeps them out of the vulnerability scan
+RUN rm -rf /usr/local/lib/node_modules/npm \
+           /usr/local/lib/node_modules/corepack \
+           /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+           /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-*
+
 # run as the unprivileged user that ships with the base image
 USER node
 
