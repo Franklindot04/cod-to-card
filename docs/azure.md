@@ -45,3 +45,22 @@ az group list --query "[?tags.project=='cod-to-card'].name" -o tsv   # should pr
 ```
 
 Every resource carries a `remove_by` tag, so anything left behind is easy to spot.
+
+## Deploys
+
+Every merge to `main` builds the image, scans it, pushes it and deploys it to Azure.
+
+- GitHub signs in with OIDC. Azure trusts only jobs running in the repo's `azure` environment, which only protected branches can use. No password or key is stored anywhere.
+- The deploy identity can read the resource group and change only the container app.
+- The image carries its commit SHA, and `/health` reports it. The deploy waits until the live site reports the new SHA and `/ready` passes.
+- If that does not happen within 5 minutes, the previous image is put back and the run fails.
+- The tenant, subscription and client ids are stored as environment secrets so they are masked in the public logs.
+- The repo variable `AZURE_DEPLOY_ENABLED` turns deploys on or off.
+
+### Rolling back by hand
+
+Run the **deploy to azure** workflow from the Actions tab, or:
+
+```bash
+gh workflow run deploy-azure.yml -f image_tag=<earlier commit sha>
+```
