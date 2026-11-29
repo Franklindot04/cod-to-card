@@ -7,6 +7,7 @@ const { rateLimit } = require('./middleware/rate-limit');
 const { ordersRouter } = require('./orders');
 const { paymentsRouter } = require('./payments/routes');
 const { stripeWebhook } = require('./payments/stripe-webhook');
+const { createMetrics } = require('./metrics');
 
 function createApp({
   pool,
@@ -16,6 +17,7 @@ function createApp({
   stripe = null,
   stripeWebhookSecret = null,
   publicUrl = 'http://localhost:3000',
+  metricsToken = null,
 }) {
   const app = express();
   app.disable('x-powered-by');
@@ -25,6 +27,9 @@ function createApp({
   app.set('trust proxy', trustProxyHops);
 
   app.use(requestLogger);
+
+  const metrics = createMetrics({ pool });
+  app.use(metrics.middleware);
   app.use(express.static(path.join(__dirname, '..', 'public')));
 
   // stripe signs the exact bytes it sends, so this route reads the raw body
@@ -54,10 +59,20 @@ function createApp({
     }
   });
 
+  app.get('/metrics', metrics.handler(metricsToken));
+
+  // remembers where each router is mounted, so metrics can name the full route
+  // even after an error has left the router
+  const markBase = (req, res, next) => {
+    res.locals.routeBase = req.baseUrl;
+    next();
+  };
+
   const admin = requireAdmin(adminKey);
 
   app.use(
     '/orders',
+    markBase,
     ordersRouter(pool, {
       requireAdmin: admin,
       limitOrders: rateLimit({ windowMs: 60_000, max: orderRateLimit }),
@@ -66,7 +81,7 @@ function createApp({
     }),
   );
 
-  app.use('/payments', paymentsRouter(pool, { requireAdmin: admin, stripe }));
+  app.use('/payments', markBase, paymentsRouter(pool, { requireAdmin: admin, stripe }));
 
   app.use((req, res) => {
     res.status(404).json({ error: 'not_found' });

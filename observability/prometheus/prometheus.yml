@@ -1,0 +1,16 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  - job_name: cod-to-card
+    metrics_path: /metrics
+    # the token is mounted by compose from .env and never written into this file
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus-auth/metrics_token
+    static_configs:
+      - targets: ['app:3000']

@@ -35,6 +35,7 @@ async function main() {
     stripe,
     stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET,
     publicUrl: process.env.PUBLIC_URL || `http://localhost:${port}`,
+    metricsToken: process.env.METRICS_TOKEN,
   });
   const server = app.listen(port, () => {
     logger.info('server listening', { port });

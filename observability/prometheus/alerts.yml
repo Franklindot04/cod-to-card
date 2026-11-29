@@ -1,0 +1,48 @@
+groups:
+  - name: cod-to-card
+    rules:
+      - alert: ServiceDown
+        expr: up{job="cod-to-card"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: The service cannot be scraped
+
+      - alert: NotReady
+        expr: cod_to_card_database_up{job="cod-to-card"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: The service cannot reach its database
+
+      - alert: HighErrorRate
+        expr: |
+          sum(rate(http_requests_total{job="cod-to-card", route!="/metrics", status=~"5.."}[5m]))
+            /
+          sum(rate(http_requests_total{job="cod-to-card", route!="/metrics"}[5m]))
+            > 0.05
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: More than 5 percent of responses are server errors
+
+      - alert: SlowResponses
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_request_duration_seconds_bucket{job="cod-to-card", route!="/metrics"}[5m]))
+          ) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: The 95th percentile response time is above 500 ms
+
+      - alert: CashMismatch
+        expr: cod_to_card_cod_cash_mismatches{job="cod-to-card"} > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: A courier collected a different amount than the order total
