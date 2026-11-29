@@ -230,6 +230,10 @@ stripe listen --forward-to localhost:3000/payments/stripe/webhook \
 
 `stripe listen --print-secret` gives the signing secret for `STRIPE_WEBHOOK_SECRET`. Pay with the test card `4242 4242 4242 4242`, any future expiry and any CVC.
 
+## Moving between clouds
+
+The live service can move between Azure and AWS behind one CloudFront address, with its data, a comparison before the switch and a tested rollback. The runbook and measured downtime are in [docs/migration.md](docs/migration.md).
+
 ## Deploying
 
 One image per commit, deployed by the same workflow to Azure and AWS, each with a smoke test and automatic rollback. See [docs/deploy.md](docs/deploy.md).

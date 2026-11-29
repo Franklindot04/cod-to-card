@@ -46,8 +46,24 @@ resource "aws_cloudfront_distribution" "main" {
     }
   }
 
+  # the azure container app as a second origin, for moves between clouds
+  dynamic "origin" {
+    for_each = var.azure_origin_host == "" ? [] : [var.azure_origin_host]
+    content {
+      origin_id   = "azure"
+      domain_name = origin.value
+
+      custom_origin_config {
+        http_port              = 80
+        https_port             = 443
+        origin_protocol_policy = "https-only"
+        origin_ssl_protocols   = ["TLSv1.2"]
+      }
+    }
+  }
+
   default_cache_behavior {
-    target_origin_id         = "alb"
+    target_origin_id         = var.live_origin == "aws" ? "alb" : "azure"
     viewer_protocol_policy   = "redirect-to-https"
     allowed_methods          = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
     cached_methods           = ["GET", "HEAD"]
@@ -59,6 +75,13 @@ resource "aws_cloudfront_distribution" "main" {
   restrictions {
     geo_restriction {
       restriction_type = "none"
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition     = var.live_origin == "aws" || var.azure_origin_host != ""
+      error_message = "live_origin is azure, but azure_origin_host is not set"
     }
   }
 

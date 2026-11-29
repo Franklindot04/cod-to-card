@@ -46,7 +46,7 @@ data "aws_iam_policy_document" "github_deploy" {
   }
   statement {
     actions   = ["iam:PassRole"]
-    resources = [aws_iam_role.execution.arn]
+    resources = [aws_iam_role.execution.arn, aws_iam_role.task.arn]
     condition {
       test     = "StringEquals"
       variable = "iam:PassedToService"
