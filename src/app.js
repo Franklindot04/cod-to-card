@@ -61,10 +61,18 @@ function createApp({
 
   app.get('/metrics', metrics.handler(metricsToken));
 
+  // remembers where each router is mounted, so metrics can name the full route
+  // even after an error has left the router
+  const markBase = (req, res, next) => {
+    res.locals.routeBase = req.baseUrl;
+    next();
+  };
+
   const admin = requireAdmin(adminKey);
 
   app.use(
     '/orders',
+    markBase,
     ordersRouter(pool, {
       requireAdmin: admin,
       limitOrders: rateLimit({ windowMs: 60_000, max: orderRateLimit }),
@@ -73,7 +81,7 @@ function createApp({
     }),
   );
 
-  app.use('/payments', paymentsRouter(pool, { requireAdmin: admin, stripe }));
+  app.use('/payments', markBase, paymentsRouter(pool, { requireAdmin: admin, stripe }));
 
   app.use((req, res) => {
     res.status(404).json({ error: 'not_found' });

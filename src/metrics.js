@@ -9,7 +9,7 @@ function digest(value) {
 // the route pattern, never the raw path, so ids stay out of the labels and the
 // number of series does not grow with every order
 function routeOf(req, res) {
-  if (req.route) return `${req.baseUrl}${req.route.path}`;
+  if (req.route) return `${res.locals.routeBase ?? req.baseUrl}${req.route.path}`;
   if (req.method === 'GET' && res.statusCode < 400) return 'static';
   return 'unmatched';
 }

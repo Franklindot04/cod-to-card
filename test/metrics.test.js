@@ -116,3 +116,18 @@ test('the database gauge drops to 0 when the database cannot be reached', async 
     await pool.end();
   }
 });
+
+test('a request that fails inside a router keeps its full route', async () => {
+  const pool = createPool('postgres://nobody:nothing@127.0.0.1:1/none');
+  const http = await listen(createApp({ pool, adminKey: ADMIN_KEY, metricsToken: METRICS_TOKEN }));
+  try {
+    const res = await fetch(`${http.baseUrl}/orders`, { headers: { authorization: `Bearer ${ADMIN_KEY}` } });
+    assert.strictEqual(res.status, 500);
+    const { text } = await scrape(http.baseUrl);
+    assert.ok(sample(text, 'http_requests_total', { method: 'GET', route: '/orders/', status: '500' }) >= 1);
+    assert.strictEqual(sample(text, 'http_requests_total', { method: 'GET', route: '/', status: '500' }), undefined);
+  } finally {
+    await http.close();
+    await pool.end();
+  }
+});
