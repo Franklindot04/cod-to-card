@@ -7,6 +7,7 @@ const { rateLimit } = require('./middleware/rate-limit');
 const { ordersRouter } = require('./orders');
 const { paymentsRouter } = require('./payments/routes');
 const { stripeWebhook } = require('./payments/stripe-webhook');
+const { createMetrics } = require('./metrics');
 
 function createApp({
   pool,
@@ -16,6 +17,7 @@ function createApp({
   stripe = null,
   stripeWebhookSecret = null,
   publicUrl = 'http://localhost:3000',
+  metricsToken = null,
 }) {
   const app = express();
   app.disable('x-powered-by');
@@ -25,6 +27,9 @@ function createApp({
   app.set('trust proxy', trustProxyHops);
 
   app.use(requestLogger);
+
+  const metrics = createMetrics({ pool });
+  app.use(metrics.middleware);
   app.use(express.static(path.join(__dirname, '..', 'public')));
 
   // stripe signs the exact bytes it sends, so this route reads the raw body
@@ -53,6 +58,8 @@ function createApp({
       res.status(503).json({ status: 'not_ready', reason: 'database' });
     }
   });
+
+  app.get('/metrics', metrics.handler(metricsToken));
 
   const admin = requireAdmin(adminKey);
 
