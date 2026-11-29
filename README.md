@@ -137,7 +137,7 @@ The script checks the digests again and adds the image, its digest and the merge
 To deploy or roll back to a release, deploy its commit:
 
 ```bash
-gh workflow run deploy-azure.yml -f image_tag=$(git rev-list -n 1 v0.2.0)
+gh workflow run deploy.yml -f target=azure -f image_tag=$(git rev-list -n 1 v0.2.0)
 ```
 
 ## Cash on delivery flow
@@ -229,6 +229,10 @@ stripe listen --forward-to localhost:3000/payments/stripe/webhook \
 ~~~
 
 `stripe listen --print-secret` gives the signing secret for `STRIPE_WEBHOOK_SECRET`. Pay with the test card `4242 4242 4242 4242`, any future expiry and any CVC.
+
+## Deploying
+
+One image per commit, deployed by the same workflow to Azure and AWS, each with a smoke test and automatic rollback. See [docs/deploy.md](docs/deploy.md).
 
 ## AWS
 

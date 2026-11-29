@@ -1,0 +1,153 @@
+name: deploy
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        type: string
+        required: true
+      image_tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Where to deploy
+        type: choice
+        options: [azure, aws]
+        required: true
+      image_tag:
+        description: Commit SHA of the image to deploy (also used to roll back)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  IMAGE: ghcr.io/franklindot04/cod-to-card
+  TAG: ${{ inputs.image_tag }}
+  TARGET: ${{ inputs.target }}
+  RESOURCE_GROUP: rg-cod-to-card
+  CONTAINER_APP: ca-cod-to-card
+  AWS_REGION: eu-north-1
+  ECS_CLUSTER: cod-to-card
+  ECS_SERVICE: cod-to-card
+
+jobs:
+  deploy:
+    name: deploy to ${{ inputs.target }}
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.target }}
+    concurrency:
+      group: deploy-${{ inputs.target }}
+      cancel-in-progress: false
+    steps:
+      - name: check the inputs
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          case "$TARGET" in azure|aws) ;; *) echo "unknown target: $TARGET"; exit 1;; esac
+          if ! printf '%s' "$TAG" | grep -Eq '^[A-Za-z0-9._-]{1,128}$'; then
+            echo "invalid image tag"; exit 1
+          fi
+          if [ -z "$APP_URL" ]; then
+            echo "APP_URL is not set for the $TARGET environment"; exit 1
+          fi
+
+      # azure: container apps
+      - name: sign in to azure
+        if: inputs.target == 'azure'
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: remember the running image on azure
+        if: inputs.target == 'azure'
+        run: |
+          az config set extension.use_dynamic_install=yes_without_prompt
+          previous=$(az containerapp show -g "$RESOURCE_GROUP" -n "$CONTAINER_APP" \
+            --query "properties.template.containers[0].image" -o tsv)
+          echo "PREVIOUS=$previous" >> "$GITHUB_ENV"
+          echo "currently running: $previous"
+
+      - name: deploy to azure
+        if: inputs.target == 'azure'
+        run: |
+          az containerapp update -g "$RESOURCE_GROUP" -n "$CONTAINER_APP" \
+            --image "$IMAGE:$TAG" -o none
+          echo "requested: $IMAGE:$TAG"
+
+      # aws: ecs on fargate
+      - name: sign in to aws
+        if: inputs.target == 'aws'
+        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: github-deploy-${{ github.run_id }}
+          mask-aws-account-id: true
+
+      - name: remember the running task definition on aws
+        if: inputs.target == 'aws'
+        run: |
+          previous=$(aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" \
+            --query 'services[0].taskDefinition' --output text)
+          echo "PREVIOUS=$previous" >> "$GITHUB_ENV"
+          echo "currently running: revision ${previous##*:}"
+
+      # the newest revision is the base, so settings changed in terraform are
+      # picked up by the next deploy. only the image is replaced.
+      - name: deploy to aws
+        if: inputs.target == 'aws'
+        run: |
+          aws ecs describe-task-definition --task-definition "$ECS_SERVICE" --query taskDefinition --output json \
+            | jq --arg image "$IMAGE:$TAG" '
+                .containerDefinitions[0].image = $image
+                | del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities,
+                      .registeredAt, .registeredBy, .deregisteredAt)' \
+            > "$RUNNER_TEMP/task-definition.json"
+          new=$(aws ecs register-task-definition --cli-input-json "file://$RUNNER_TEMP/task-definition.json" \
+            --query taskDefinition.taskDefinitionArn --output text)
+          rm -f "$RUNNER_TEMP/task-definition.json"
+          aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" \
+            --task-definition "$new" --query service.serviceName --output text > /dev/null
+          echo "requested: $IMAGE:$TAG as revision ${new##*:}"
+
+      - name: wait for the rollout on aws
+        if: inputs.target == 'aws'
+        run: aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE"
+
+      - name: smoke test
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          for i in $(seq 1 30); do
+            body=$(curl -fsS --max-time 10 "$APP_URL/health" || true)
+            if printf '%s' "$body" | grep -q "\"version\":\"$TAG\""; then
+              curl -fsS --max-time 10 "$APP_URL/ready" > /dev/null
+              echo "version $TAG is live and ready on $TARGET"
+              exit 0
+            fi
+            echo "waiting for the new version ($i/30), live says: $body"
+            sleep 10
+          done
+          echo "the new version did not come up within 5 minutes"
+          exit 1
+
+      - name: roll back on azure
+        if: failure() && inputs.target == 'azure' && env.PREVIOUS != ''
+        run: |
+          az containerapp update -g "$RESOURCE_GROUP" -n "$CONTAINER_APP" --image "$PREVIOUS" -o none
+          echo "rolled back to $PREVIOUS"
+
+      - name: roll back on aws
+        if: failure() && inputs.target == 'aws' && env.PREVIOUS != ''
+        run: |
+          aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" \
+            --task-definition "$PREVIOUS" --query service.serviceName --output text > /dev/null
+          aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE"
+          echo "rolled back to revision ${PREVIOUS##*:}"

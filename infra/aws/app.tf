@@ -154,4 +154,9 @@ resource "aws_ecs_service" "app" {
   }
 
   depends_on = [aws_lb_listener.http]
+
+  # new images are rolled out by the pipeline as new task definition revisions
+  lifecycle {
+    ignore_changes = [task_definition]
+  }
 }

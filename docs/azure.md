@@ -64,5 +64,5 @@ Every merge to `main` builds the image, scans it, pushes it and deploys it to Az
 Run the **deploy to azure** workflow from the Actions tab, or:
 
 ```bash
-gh workflow run deploy-azure.yml -f image_tag=<earlier commit sha>
+gh workflow run deploy.yml -f target=azure -f image_tag=<earlier commit sha>
 ```
