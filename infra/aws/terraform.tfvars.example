@@ -1,0 +1,2 @@
+image_tag   = "<commit sha of an image in ghcr>"
+alert_email = "you@example.com"
