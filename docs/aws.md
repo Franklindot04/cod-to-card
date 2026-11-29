@@ -104,6 +104,15 @@ curl -s "$(terraform output -raw app_url)/ready"
    terraform -chdir=infra/aws destroy
    ~~~
 
+   The pipeline registers task definition revisions of its own, which Terraform does not track. Remove them as well:
+
+   ~~~bash
+   aws ecs list-task-definitions --family-prefix cod-to-card --status ACTIVE --query 'taskDefinitionArns[]' --output text \
+     | tr '\t' '\n' | xargs -I{} aws ecs deregister-task-definition --task-definition {} --query taskDefinition.revision --output text
+   aws ecs list-task-definitions --family-prefix cod-to-card --status INACTIVE --query 'taskDefinitionArns[]' --output text \
+     | tr '\t' '\n' | xargs -n 10 aws ecs delete-task-definitions --query 'failures' --output text --task-definitions
+   ~~~
+
 3. Check that nothing tagged with the project is left, in the region and in `us-east-1`, where CloudFront is listed. Only the state bucket should remain. Recently deleted resources can show for a short while.
 
    ~~~bash

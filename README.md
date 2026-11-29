@@ -230,6 +230,10 @@ stripe listen --forward-to localhost:3000/payments/stripe/webhook \
 
 `stripe listen --print-secret` gives the signing secret for `STRIPE_WEBHOOK_SECRET`. Pay with the test card `4242 4242 4242 4242`, any future expiry and any CVC.
 
+## Deploying
+
+One image per commit, deployed by the same workflow to Azure and AWS, each with a smoke test and automatic rollback. See [docs/deploy.md](docs/deploy.md).
+
 ## AWS
 
 The same service also runs on AWS: ECS on Fargate behind CloudFront, with RDS Postgres and Secrets Manager, built with Terraform in `infra/aws`. Setup, costs and teardown are in [docs/aws.md](docs/aws.md).
