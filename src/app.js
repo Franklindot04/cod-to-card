@@ -5,6 +5,7 @@ const { requestLogger } = require('./middleware/request-logger');
 const { requireAdmin } = require('./middleware/require-admin');
 const { rateLimit } = require('./middleware/rate-limit');
 const { ordersRouter } = require('./orders');
+const { paymentsRouter } = require('./payments/routes');
 
 function createApp({ pool, adminKey, orderRateLimit = 10, trustProxyHops = 0 }) {
   const app = express();
@@ -42,6 +43,8 @@ function createApp({ pool, adminKey, orderRateLimit = 10, trustProxyHops = 0 }) 
       limitOrders: rateLimit({ windowMs: 60_000, max: orderRateLimit }),
     }),
   );
+
+  app.use('/payments', paymentsRouter(pool, { requireAdmin: requireAdmin(adminKey) }));
 
   app.use((req, res) => {
     res.status(404).json({ error: 'not_found' });

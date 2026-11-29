@@ -142,7 +142,7 @@ test('outstanding cash adds up and leaves refused and finished orders out', asyn
   assert.deepStrictEqual(await res.json(), {
     currencies: [
       {
-        currency: 'RON',
+        currency: 'EUR',
         in_transit: { orders: 2, amount_minor: 8000 },
         with_couriers: { orders: 1, amount_minor: 1500 },
         mismatches: 1,

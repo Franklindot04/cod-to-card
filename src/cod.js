@@ -1,4 +1,6 @@
 const logger = require('./logger');
+const payments = require('./payments');
+const { toApi, loadOrder } = require('./order-view');
 
 const ID = /^[1-9][0-9]{0,17}$/;
 
@@ -70,7 +72,7 @@ function collectionToApi(row, orderAmount) {
   };
 }
 
-function codRoutes(router, pool, toApi) {
+function codRoutes(router, pool) {
   // cash that is not in the shop's hands yet, per currency
   router.get('/outstanding-cash', async (req, res) => {
     const { rows } = await pool.query(`
@@ -139,7 +141,11 @@ function codRoutes(router, pool, toApi) {
         ]);
       }
 
-      const updated = await client.query('update orders set status = $2, updated_at = now() where id = $1 returning *', [
+      // the cash reaching the shop settles a cash on delivery payment, a refusal ends it
+      if (change.status === 'cash_handed_over') await payments.confirm(client, order.id);
+      if (change.status === 'refused') await payments.fail(client, order.id);
+
+      await client.query('update orders set status = $2, updated_at = now() where id = $1 returning *', [
         order.id,
         change.status,
       ]);
@@ -160,7 +166,7 @@ function codRoutes(router, pool, toApi) {
         });
       }
 
-      res.json({ ...toApi(updated.rows[0]), collection });
+      res.json({ ...toApi(await loadOrder(pool, order.id)), collection });
     } catch (err) {
       await client.query('rollback').catch(() => {});
       throw err;
@@ -172,8 +178,7 @@ function codRoutes(router, pool, toApi) {
   router.get('/:id/history', async (req, res) => {
     if (!ID.test(req.params.id)) return res.status(404).json({ error: 'not_found' });
 
-    const found = await pool.query('select * from orders where id = $1', [req.params.id]);
-    const order = found.rows[0];
+    const order = await loadOrder(pool, req.params.id);
     if (!order) return res.status(404).json({ error: 'not_found' });
 
     const events = await pool.query(
