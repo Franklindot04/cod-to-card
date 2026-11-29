@@ -6,8 +6,17 @@ const { requireAdmin } = require('./middleware/require-admin');
 const { rateLimit } = require('./middleware/rate-limit');
 const { ordersRouter } = require('./orders');
 const { paymentsRouter } = require('./payments/routes');
+const { stripeWebhook } = require('./payments/stripe-webhook');
 
-function createApp({ pool, adminKey, orderRateLimit = 10, trustProxyHops = 0 }) {
+function createApp({
+  pool,
+  adminKey,
+  orderRateLimit = 10,
+  trustProxyHops = 0,
+  stripe = null,
+  stripeWebhookSecret = null,
+  publicUrl = 'http://localhost:3000',
+}) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -17,6 +26,15 @@ function createApp({ pool, adminKey, orderRateLimit = 10, trustProxyHops = 0 }) 
 
   app.use(requestLogger);
   app.use(express.static(path.join(__dirname, '..', 'public')));
+
+  // stripe signs the exact bytes it sends, so this route reads the raw body
+  // and is registered before the json parser
+  app.post(
+    '/payments/stripe/webhook',
+    express.raw({ type: 'application/json', limit: '256kb' }),
+    stripeWebhook({ pool, stripe, webhookSecret: stripeWebhookSecret }),
+  );
+
   app.use(express.json({ limit: '16kb' }));
 
   // liveness: the process is up and can answer. never touches the database,
@@ -36,15 +54,19 @@ function createApp({ pool, adminKey, orderRateLimit = 10, trustProxyHops = 0 }) 
     }
   });
 
+  const admin = requireAdmin(adminKey);
+
   app.use(
     '/orders',
     ordersRouter(pool, {
-      requireAdmin: requireAdmin(adminKey),
+      requireAdmin: admin,
       limitOrders: rateLimit({ windowMs: 60_000, max: orderRateLimit }),
+      stripe,
+      publicUrl,
     }),
   );
 
-  app.use('/payments', paymentsRouter(pool, { requireAdmin: requireAdmin(adminKey) }));
+  app.use('/payments', paymentsRouter(pool, { requireAdmin: admin, stripe }));
 
   app.use((req, res) => {
     res.status(404).json({ error: 'not_found' });

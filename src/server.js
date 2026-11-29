@@ -1,6 +1,7 @@
 const { createApp } = require('./app');
 const { createPool } = require('./db');
 const { migrate } = require('./migrate');
+const { createStripe } = require('./payments/stripe');
 const logger = require('./logger');
 
 async function main() {
@@ -21,11 +22,19 @@ async function main() {
     logger.warn('ADMIN_API_KEY is not set, admin routes will refuse every request');
   }
 
+  const stripe = createStripe(process.env.STRIPE_SECRET_KEY);
+  if (!process.env.STRIPE_WEBHOOK_SECRET) {
+    logger.warn('STRIPE_WEBHOOK_SECRET is not set, card payment confirmations are switched off');
+  }
+
   const app = createApp({
     pool,
     adminKey: process.env.ADMIN_API_KEY,
     orderRateLimit: Number(process.env.ORDER_RATE_LIMIT) || 10,
     trustProxyHops: Number(process.env.TRUST_PROXY_HOPS) || 0,
+    stripe,
+    stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET,
+    publicUrl: process.env.PUBLIC_URL || `http://localhost:${port}`,
   });
   const server = app.listen(port, () => {
     logger.info('server listening', { port });
