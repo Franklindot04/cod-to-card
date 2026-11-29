@@ -107,14 +107,28 @@ jobs:
           docker push "$IMAGE:$GITHUB_SHA"
           docker push "$IMAGE:latest"
 
-  deploy:
-    name: deploy
+  deploy-azure:
+    name: deploy azure
     needs: image
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AZURE_DEPLOY_ENABLED == 'true'
     permissions:
       contents: read
       id-token: write
-    uses: ./.github/workflows/deploy-azure.yml
+    uses: ./.github/workflows/deploy.yml
     with:
+      target: azure
+      image_tag: ${{ github.sha }}
+    secrets: inherit
+
+  deploy-aws:
+    name: deploy aws
+    needs: image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ENABLED == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy.yml
+    with:
+      target: aws
       image_tag: ${{ github.sha }}
     secrets: inherit
