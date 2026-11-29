@@ -15,12 +15,12 @@ tests:
         alertname: ServiceDown
         exp_alerts:
           - exp_labels: { severity: critical, job: cod-to-card }
-            exp_annotations: { summary: The service cannot be scraped }
+            exp_annotations: { summary: The service cannot be scraped, runbook_url: "https://github.com/Franklindot04/cod-to-card/blob/main/docs/runbooks/service-down.md" }
       - eval_time: 2m
         alertname: NotReady
         exp_alerts:
           - exp_labels: { severity: critical, job: cod-to-card }
-            exp_annotations: { summary: The service cannot reach its database }
+            exp_annotations: { summary: The service cannot reach its database, runbook_url: "https://github.com/Franklindot04/cod-to-card/blob/main/docs/runbooks/not-ready.md" }
 
   - interval: 15s
     input_series:
@@ -49,7 +49,7 @@ tests:
         alertname: HighErrorRate
         exp_alerts:
           - exp_labels: { severity: critical }
-            exp_annotations: { summary: More than 5 percent of responses are server errors }
+            exp_annotations: { summary: More than 5 percent of responses are server errors, runbook_url: "https://github.com/Franklindot04/cod-to-card/blob/main/docs/runbooks/high-error-rate.md" }
 
   - interval: 15s
     input_series:
@@ -71,4 +71,30 @@ tests:
         alertname: CashMismatch
         exp_alerts:
           - exp_labels: { severity: warning, job: cod-to-card }
-            exp_annotations: { summary: A courier collected a different amount than the order total }
+            exp_annotations: { summary: A courier collected a different amount than the order total, runbook_url: "https://github.com/Franklindot04/cod-to-card/blob/main/docs/runbooks/cash-mismatch.md" }
+
+  # a third of all orders failing burns the budget far faster than allowed
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="cod-to-card", route="/orders/", method="POST", status="201"}'
+        values: '0+60x60'
+      - series: 'http_requests_total{job="cod-to-card", route="/orders/", method="POST", status="500"}'
+        values: '0+30x60'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: OrderErrorBudgetBurn
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations: { summary: Orders are failing fast enough to use 2 percent of the monthly error budget in an hour, runbook_url: "https://github.com/Franklindot04/cod-to-card/blob/main/docs/runbooks/order-error-budget-burn.md" }
+
+  # every order succeeding uses no budget
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="cod-to-card", route="/orders/", method="POST", status="201"}'
+        values: '0+60x60'
+      - series: 'http_requests_total{job="cod-to-card", route="/orders/", method="POST", status="500"}'
+        values: '0x60'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: OrderErrorBudgetBurn
+        exp_alerts: []

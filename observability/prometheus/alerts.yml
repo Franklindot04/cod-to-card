@@ -8,6 +8,7 @@ groups:
           severity: critical
         annotations:
           summary: The service cannot be scraped
+          runbook_url: "https://github.com/Franklindot04/cod-to-card/blob/main/docs/runbooks/service-down.md"
 
       - alert: NotReady
         expr: cod_to_card_database_up{job="cod-to-card"} == 0
@@ -16,6 +17,7 @@ groups:
           severity: critical
         annotations:
           summary: The service cannot reach its database
+          runbook_url: "https://github.com/Franklindot04/cod-to-card/blob/main/docs/runbooks/not-ready.md"
 
       - alert: HighErrorRate
         expr: |
@@ -28,6 +30,7 @@ groups:
           severity: critical
         annotations:
           summary: More than 5 percent of responses are server errors
+          runbook_url: "https://github.com/Franklindot04/cod-to-card/blob/main/docs/runbooks/high-error-rate.md"
 
       - alert: SlowResponses
         expr: |
@@ -39,6 +42,7 @@ groups:
           severity: warning
         annotations:
           summary: The 95th percentile response time is above 500 ms
+          runbook_url: "https://github.com/Franklindot04/cod-to-card/blob/main/docs/runbooks/slow-responses.md"
 
       - alert: CashMismatch
         expr: cod_to_card_cod_cash_mismatches{job="cod-to-card"} > 0
@@ -46,3 +50,41 @@ groups:
           severity: warning
         annotations:
           summary: A courier collected a different amount than the order total
+          runbook_url: "https://github.com/Franklindot04/cod-to-card/blob/main/docs/runbooks/cash-mismatch.md"
+
+  # service level objectives for order creation, see docs/slos.md
+  - name: cod-to-card-slo
+    rules:
+      - record: slo:order_errors:ratio_rate5m
+        expr: |
+          sum(rate(http_requests_total{job="cod-to-card", route="/orders/", method="POST", status=~"5.."}[5m]))
+            /
+          sum(rate(http_requests_total{job="cod-to-card", route="/orders/", method="POST"}[5m]))
+
+      - record: slo:order_errors:ratio_rate1h
+        expr: |
+          sum(rate(http_requests_total{job="cod-to-card", route="/orders/", method="POST", status=~"5.."}[1h]))
+            /
+          sum(rate(http_requests_total{job="cod-to-card", route="/orders/", method="POST"}[1h]))
+
+      - record: slo:order_slow:ratio_rate1h
+        expr: |
+          1 - (
+            sum(rate(http_request_duration_seconds_bucket{job="cod-to-card", route="/orders/", method="POST", le="0.5"}[1h]))
+              /
+            sum(rate(http_request_duration_seconds_count{job="cod-to-card", route="/orders/", method="POST"}[1h]))
+          )
+
+      # 14.4 times the allowed error rate uses 2 percent of the monthly budget in an
+      # hour. the 5 minute window makes the alert clear soon after the errors stop.
+      - alert: OrderErrorBudgetBurn
+        expr: |
+          slo:order_errors:ratio_rate1h > (14.4 * 0.005)
+            and
+          slo:order_errors:ratio_rate5m > (14.4 * 0.005)
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: Orders are failing fast enough to use 2 percent of the monthly error budget in an hour
+          runbook_url: "https://github.com/Franklindot04/cod-to-card/blob/main/docs/runbooks/order-error-budget-burn.md"

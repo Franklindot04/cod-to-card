@@ -39,6 +39,7 @@ Routes are recorded as patterns such as `/orders/:id`, never as real paths, so i
 | `HighErrorRate` | more than 5 percent of responses are 5xx, not counting `/metrics` | 2 minutes |
 | `SlowResponses` | the 95th percentile response time is above 500 ms | 5 minutes |
 | `CashMismatch` | a courier collected a different amount than the order total | at once |
+| `OrderErrorBudgetBurn` | order errors use the error budget 14.4 times faster than allowed, over both 1 hour and 5 minutes | 2 minutes |
 
 The rules are tested with `promtool` in `observability/prometheus/alerts.test.yml`, locally and in CI:
 
