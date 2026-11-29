@@ -5,13 +5,13 @@ const path = require('path');
 const { Pool } = require('pg');
 const { migrate } = require('../src/migrate');
 
-const DATABASE_URL = process.env.DATABASE_URL || 'postgres://cod:cod@localhost:5433/cod_test';
+const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL || 'postgres://cod:cod@localhost:5433/cod_test';
 const LAST = fs.readdirSync(path.join(__dirname, '..', 'migrations')).filter((f) => f.endsWith('.sql')).sort().pop();
 
 function pools() {
   return {
-    writable: new Pool({ connectionString: DATABASE_URL, max: 1 }),
-    readOnly: new Pool({ connectionString: DATABASE_URL, max: 1, options: '-c default_transaction_read_only=on' }),
+    writable: new Pool({ connectionString: TEST_DATABASE_URL, max: 1 }),
+    readOnly: new Pool({ connectionString: TEST_DATABASE_URL, max: 1, options: '-c default_transaction_read_only=on' }),
   };
 }
 
