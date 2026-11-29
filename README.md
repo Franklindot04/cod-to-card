@@ -73,7 +73,7 @@ Merges to `main` deploy automatically. How that works, and how to roll back, is 
 | `GET /orders?limit=20` | newest orders first, limit 1 to 100 |
 | `GET /orders/:id` | one order |
 
-Money is stored as whole minor units (bani for RON, cents for EUR), so `2500` means 25.00. The server works out the total from the items and ignores any amount sent by the caller.
+Every order is priced in euro. Money is stored as whole cents, so `2500` means €25.00. The server works out the total from the items and ignores any amount sent by the caller.
 
 ```bash
 curl -X POST localhost:3000/orders -H 'content-type: application/json' -d '{
@@ -174,3 +174,28 @@ When the collected amount differs from the order total, the order shows `amount_
 The outstanding cash summary splits money into two groups. `in_transit` is shipped or delivered orders whose cash has not been collected yet. `with_couriers` is cash collected but not handed over yet. Refused, returned and handed over orders are not counted.
 
 Each status change runs in one transaction that locks the order row, so two changes to the same order cannot interleave.
+
+## Payments
+
+Every order has a payment with a method and a status: `pending`, `paid`, `failed` or `refunded`. The order is created together with its payment in one transaction, and the payment shows up under `payment` on every order.
+
+| Method | How it is settled |
+|---|---|
+| `cod` (default) | paid when the cash is handed over to the shop, failed when the delivery is refused |
+| `bank_transfer` | the customer gets a reference such as `CTC-7K4QX2MP` with the order and puts it on the transfer, the shop confirms it by reference and exact amount |
+
+| Method and path | What it does |
+|---|---|
+| `POST /payments/bank-transfer/confirm` | confirm a transfer with `reference` and `amount_minor` |
+| `POST /payments/:orderId/fail` | fail a pending payment |
+| `POST /payments/:orderId/refund` | refund a paid payment |
+
+All three need the admin key. A transfer with a different amount is refused with `409` and logged. Cash on delivery payments only change through the delivery flow, so failing or refunding them directly returns `409`.
+
+~~~bash
+curl -X POST localhost:3000/payments/bank-transfer/confirm \
+  -H "authorization: Bearer $ADMIN_API_KEY" -H 'content-type: application/json' \
+  -d '{"reference":"CTC-7K4QX2MP","amount_minor":2500}'
+~~~
+
+All payment methods share the same four operations: start, confirm, fail and refund. A method only describes what is specific to it: whether it has a reference, how it is confirmed and whether it can be refunded.

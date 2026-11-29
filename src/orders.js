@@ -1,7 +1,9 @@
 const express = require('express');
 const { codRoutes } = require('./cod');
+const payments = require('./payments');
+const { ORDER_SELECT, toApi, loadOrder } = require('./order-view');
 
-const CURRENCIES = ['RON', 'EUR'];
+const CURRENCIES = ['EUR'];
 const MAX_ITEMS = 50;
 
 function isText(value, min, max) {
@@ -15,7 +17,14 @@ function validateOrder(body) {
     return { errors: ['body must be a JSON object'] };
   }
 
-  const { customer_name, customer_phone, delivery_address, items, currency = 'RON' } = body;
+  const {
+    customer_name,
+    customer_phone,
+    delivery_address,
+    items,
+    currency = 'EUR',
+    payment_method = 'cod',
+  } = body;
   const errors = [];
 
   if (!isText(customer_name, 1, 200)) errors.push('customer_name must be 1 to 200 characters');
@@ -23,7 +32,10 @@ function validateOrder(body) {
     errors.push('customer_phone must be 6 to 20 digits or spaces, optionally starting with +');
   }
   if (!isText(delivery_address, 5, 500)) errors.push('delivery_address must be 5 to 500 characters');
-  if (!CURRENCIES.includes(currency)) errors.push(`currency must be one of ${CURRENCIES.join(', ')}`);
+  if (!CURRENCIES.includes(currency)) errors.push(`currency must be ${CURRENCIES.join(', ')}`);
+  if (!payments.METHOD_NAMES.includes(payment_method)) {
+    errors.push(`payment_method must be one of ${payments.METHOD_NAMES.join(', ')}`);
+  }
 
   if (!Array.isArray(items) || items.length < 1 || items.length > MAX_ITEMS) {
     errors.push(`items must be a list of 1 to ${MAX_ITEMS} entries`);
@@ -38,7 +50,7 @@ function validateOrder(body) {
         errors.push(`items[${i}].quantity must be a whole number from 1 to 1000`);
       }
       if (!Number.isInteger(item.unit_price_minor) || item.unit_price_minor < 1 || item.unit_price_minor > 10000000) {
-        errors.push(`items[${i}].unit_price_minor must be a whole number of minor units from 1 to 10000000`);
+        errors.push(`items[${i}].unit_price_minor must be a whole number of cents from 1 to 10000000`);
       }
     });
   }
@@ -57,73 +69,71 @@ function validateOrder(body) {
       customer_phone: customer_phone.trim(),
       delivery_address: delivery_address.trim(),
       currency,
+      payment_method,
       items: cleanItems,
       amount_minor: cleanItems.reduce((sum, item) => sum + item.quantity * item.unit_price_minor, 0),
     },
   };
 }
 
-// bigint columns arrive as strings from the driver, the values here stay well
-// inside the safe integer range
-function toApi(row) {
-  return {
-    id: Number(row.id),
-    customer_name: row.customer_name,
-    customer_phone: row.customer_phone,
-    delivery_address: row.delivery_address,
-    items: row.items,
-    amount_minor: Number(row.amount_minor),
-    currency: row.currency,
-    payment_method: row.payment_method,
-    status: row.status,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-  };
-}
-
 function ordersRouter(pool, { requireAdmin, limitOrders }) {
   const router = express.Router();
 
+  // the order and its payment are created together or not at all
   router.post('/', limitOrders, async (req, res) => {
     const { errors, order } = validateOrder(req.body);
     if (errors) return res.status(400).json({ error: 'validation_failed', details: errors });
 
-    const { rows } = await pool.query(
-      `insert into orders (customer_name, customer_phone, delivery_address, items, amount_minor, currency)
-       values ($1, $2, $3, $4, $5, $6)
-       returning *`,
-      [
-        order.customer_name,
-        order.customer_phone,
-        order.delivery_address,
-        JSON.stringify(order.items),
-        order.amount_minor,
-        order.currency,
-      ],
-    );
+    const client = await pool.connect();
+    let id;
+    try {
+      await client.query('begin');
+      const { rows } = await client.query(
+        `insert into orders (customer_name, customer_phone, delivery_address, items, amount_minor, currency, payment_method)
+         values ($1, $2, $3, $4, $5, $6, $7)
+         returning id, payment_method`,
+        [
+          order.customer_name,
+          order.customer_phone,
+          order.delivery_address,
+          JSON.stringify(order.items),
+          order.amount_minor,
+          order.currency,
+          order.payment_method,
+        ],
+      );
+      id = rows[0].id;
+      await payments.start(client, rows[0]);
+      await client.query('commit');
+    } catch (err) {
+      await client.query('rollback').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
 
-    res.status(201).location(`/orders/${rows[0].id}`).json(toApi(rows[0]));
+    res.status(201).location(`/orders/${id}`).json(toApi(await loadOrder(pool, id)));
   });
 
   // everything below is for the shop owner only, including routes added later
   router.use(requireAdmin);
 
-  codRoutes(router, pool, toApi);
+  codRoutes(router, pool);
 
   router.get('/', async (req, res) => {
     const limit = req.query.limit === undefined ? 20 : Number(req.query.limit);
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
       return res.status(400).json({ error: 'validation_failed', details: ['limit must be a whole number from 1 to 100'] });
     }
-    const { rows } = await pool.query('select * from orders order by id desc limit $1', [limit]);
+    const { rows } = await pool.query(`${ORDER_SELECT} order by o.id desc limit $1`, [limit]);
     res.json({ orders: rows.map(toApi) });
   });
 
   router.get('/:id', async (req, res) => {
     if (!/^[1-9][0-9]{0,17}$/.test(req.params.id)) return res.status(404).json({ error: 'not_found' });
-    const { rows } = await pool.query('select * from orders where id = $1', [req.params.id]);
-    if (!rows.length) return res.status(404).json({ error: 'not_found' });
-    res.json(toApi(rows[0]));
+    const order = await loadOrder(pool, req.params.id);
+    if (!order) return res.status(404).json({ error: 'not_found' });
+    res.json(toApi(order));
   });
 
   return router;

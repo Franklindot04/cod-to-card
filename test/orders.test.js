@@ -41,7 +41,7 @@ test('creates an order and works out the total on the server', async () => {
   const order = await res.json();
   assert.strictEqual(res.headers.get('location'), `/orders/${order.id}`);
   assert.strictEqual(order.amount_minor, 2 * 2500 + 3 * 400);
-  assert.strictEqual(order.currency, 'RON');
+  assert.strictEqual(order.currency, 'EUR');
   assert.strictEqual(order.payment_method, 'cod');
   assert.strictEqual(order.status, 'placed');
 });
@@ -91,7 +91,7 @@ test('rejects bad item values', async () => {
 });
 
 test('rejects an unsupported currency', async () => {
-  const res = await post(validOrder({ currency: 'USD' }));
+  const res = await post(validOrder({ currency: 'RON' }));
   assert.strictEqual(res.status, 400);
 });
 
