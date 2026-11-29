@@ -36,3 +36,20 @@ variable "desired_count" {
   description = "How many copies of the service run. 0 builds everything without starting it."
   default     = 1
 }
+
+variable "live_origin" {
+  type        = string
+  description = "Which cloud the stable CloudFront address sends traffic to: aws or azure"
+  default     = "aws"
+
+  validation {
+    condition     = contains(["aws", "azure"], var.live_origin)
+    error_message = "live_origin must be aws or azure"
+  }
+}
+
+variable "azure_origin_host" {
+  type        = string
+  description = "Host name of the Azure container app, added as a second origin so traffic can move between clouds. Empty leaves it out."
+  default     = ""
+}
