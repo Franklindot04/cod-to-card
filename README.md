@@ -229,3 +229,7 @@ stripe listen --forward-to localhost:3000/payments/stripe/webhook \
 ~~~
 
 `stripe listen --print-secret` gives the signing secret for `STRIPE_WEBHOOK_SECRET`. Pay with the test card `4242 4242 4242 4242`, any future expiry and any CVC.
+
+## Metrics and dashboards
+
+`docker compose up` also starts Prometheus and Grafana with a provisioned dashboard and tested alert rules. Metrics, alerts and a drill are described in [docs/observability.md](docs/observability.md).
