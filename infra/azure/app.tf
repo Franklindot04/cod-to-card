@@ -24,6 +24,19 @@ resource "azurerm_container_app" "app" {
     identity            = azurerm_user_assigned_identity.app.id
   }
 
+  # stored with az keyvault secret set, so terraform never handles the values
+  secret {
+    name                = "stripe-secret-key"
+    key_vault_secret_id = "${azurerm_key_vault.main.vault_uri}secrets/stripe-secret-key"
+    identity            = azurerm_user_assigned_identity.app.id
+  }
+
+  secret {
+    name                = "stripe-webhook-secret"
+    key_vault_secret_id = "${azurerm_key_vault.main.vault_uri}secrets/stripe-webhook-secret"
+    identity            = azurerm_user_assigned_identity.app.id
+  }
+
   ingress {
     external_enabled = true
     target_port      = 3000
@@ -73,6 +86,22 @@ resource "azurerm_container_app" "app" {
       env {
         name  = "ORDER_RATE_LIMIT"
         value = "10"
+      }
+
+      env {
+        name        = "STRIPE_SECRET_KEY"
+        secret_name = "stripe-secret-key"
+      }
+
+      env {
+        name        = "STRIPE_WEBHOOK_SECRET"
+        secret_name = "stripe-webhook-secret"
+      }
+
+      # where stripe sends the customer back after checkout
+      env {
+        name  = "PUBLIC_URL"
+        value = "https://ca-cod-to-card.${azurerm_container_app_environment.main.default_domain}"
       }
 
       liveness_probe {

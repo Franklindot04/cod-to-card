@@ -8,12 +8,21 @@ const METHODS = {
     reference: () => null,
     confirmedBy: 'delivery',
     refundable: false,
+    prepaid: false,
   },
   bank_transfer: {
     // the customer puts this reference on the transfer
     reference: () => newReference(),
     confirmedBy: 'reference',
     refundable: true,
+    prepaid: true,
+  },
+  card: {
+    // confirmed by the payment provider through its webhook
+    reference: () => null,
+    confirmedBy: 'provider',
+    refundable: true,
+    prepaid: true,
   },
 };
 

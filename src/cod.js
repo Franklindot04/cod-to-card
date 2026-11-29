@@ -4,18 +4,32 @@ const { toApi, loadOrder } = require('./order-view');
 
 const ID = /^[1-9][0-9]{0,17}$/;
 
-// where an order can go next from each status
-const TRANSITIONS = {
-  placed: ['shipped'],
-  shipped: ['delivered', 'refused'],
-  delivered: ['cash_collected'],
-  cash_collected: ['cash_handed_over'],
-  refused: ['returned'],
-  cash_handed_over: [],
-  returned: [],
+// where an order can go next from each status. cash on delivery has the cash
+// steps, prepaid orders ship once paid and finish at delivery
+const FLOWS = {
+  cod: {
+    placed: ['shipped'],
+    shipped: ['delivered', 'refused'],
+    delivered: ['cash_collected'],
+    cash_collected: ['cash_handed_over'],
+    refused: ['returned'],
+    cash_handed_over: [],
+    returned: [],
+  },
+  prepaid: {
+    placed: ['shipped'],
+    shipped: ['delivered', 'refused'],
+    refused: ['returned'],
+    delivered: [],
+    returned: [],
+  },
 };
 
-const TARGETS = Object.keys(TRANSITIONS).filter((s) => s !== 'placed');
+function flowFor(method) {
+  return payments.METHODS[method]?.prepaid ? FLOWS.prepaid : FLOWS.cod;
+}
+
+const TARGETS = Object.keys(FLOWS.cod).filter((s) => s !== 'placed');
 
 function isName(value) {
   return typeof value === 'string' && value.trim().length >= 1 && value.trim().length <= 100;
@@ -37,7 +51,7 @@ function validateChange(body) {
     status === 'cash_collected' &&
     (!Number.isInteger(amount_collected_minor) || amount_collected_minor < 0 || amount_collected_minor > 1e12)
   ) {
-    errors.push('amount_collected_minor is required when collecting cash, as a whole number of minor units');
+    errors.push('amount_collected_minor is required when collecting cash, as a whole number of cents');
   }
   if (status === 'cash_handed_over' && !isName(received_by)) {
     errors.push('received_by is required when handing cash over, 1 to 100 characters');
@@ -70,6 +84,10 @@ function collectionToApi(row, orderAmount) {
     handed_over_at: row.handed_over_at,
     amount_mismatch: collected !== null && collected !== Number(orderAmount),
   };
+}
+
+function shipmentToApi(row) {
+  return row ? { courier_name: row.courier_name, shipped_at: row.shipped_at } : null;
 }
 
 function codRoutes(router, pool) {
@@ -118,13 +136,24 @@ function codRoutes(router, pool) {
         return res.status(404).json({ error: 'not_found' });
       }
 
-      const allowed = TRANSITIONS[order.status] || [];
-      if (order.payment_method !== 'cod' || !allowed.includes(change.status)) {
+      const flow = flowFor(order.payment_method);
+      const prepaid = flow === FLOWS.prepaid;
+      const allowed = flow[order.status] || [];
+      if (!allowed.includes(change.status)) {
         await client.query('rollback');
         return res.status(409).json({ error: 'invalid_transition', from: order.status, to: change.status, allowed });
       }
 
-      if (change.status === 'shipped') {
+      if (prepaid && change.status === 'shipped') {
+        // a prepaid order only leaves the shop once its payment is in
+        const paid = await client.query('select status from payments where order_id = $1', [order.id]);
+        const paymentStatus = paid.rows[0]?.status ?? null;
+        if (paymentStatus !== 'paid') {
+          await client.query('rollback');
+          return res.status(409).json({ error: 'payment_not_received', payment_status: paymentStatus });
+        }
+        await client.query('insert into shipments (order_id, courier_name) values ($1, $2)', [order.id, change.courier_name]);
+      } else if (change.status === 'shipped') {
         await client.query('insert into cod_collections (order_id, courier_name) values ($1, $2)', [
           order.id,
           change.courier_name,
@@ -142,18 +171,16 @@ function codRoutes(router, pool) {
       }
 
       // the cash reaching the shop settles a cash on delivery payment, a refusal ends it
-      if (change.status === 'cash_handed_over') await payments.confirm(client, order.id);
-      if (change.status === 'refused') await payments.fail(client, order.id);
+      if (!prepaid && change.status === 'cash_handed_over') await payments.confirm(client, order.id);
+      if (!prepaid && change.status === 'refused') await payments.fail(client, order.id);
 
-      await client.query('update orders set status = $2, updated_at = now() where id = $1 returning *', [
-        order.id,
-        change.status,
-      ]);
+      await client.query('update orders set status = $2, updated_at = now() where id = $1', [order.id, change.status]);
       await client.query(
         'insert into order_events (order_id, from_status, to_status, note) values ($1, $2, $3, $4)',
         [order.id, order.status, change.status, change.note],
       );
       const collected = await client.query('select * from cod_collections where order_id = $1', [order.id]);
+      const shipped = await client.query('select * from shipments where order_id = $1', [order.id]);
       await client.query('commit');
 
       const collection = collectionToApi(collected.rows[0], order.amount_minor);
@@ -166,7 +193,11 @@ function codRoutes(router, pool) {
         });
       }
 
-      res.json({ ...toApi(await loadOrder(pool, order.id)), collection });
+      res.json({
+        ...toApi(await loadOrder(pool, order.id)),
+        collection,
+        shipment: shipmentToApi(shipped.rows[0]),
+      });
     } catch (err) {
       await client.query('rollback').catch(() => {});
       throw err;
@@ -186,13 +217,15 @@ function codRoutes(router, pool) {
       [order.id],
     );
     const collected = await pool.query('select * from cod_collections where order_id = $1', [order.id]);
+    const shipped = await pool.query('select * from shipments where order_id = $1', [order.id]);
 
     res.json({
       order: toApi(order),
       collection: collectionToApi(collected.rows[0], order.amount_minor),
+      shipment: shipmentToApi(shipped.rows[0]),
       events: events.rows.map((e) => ({ from: e.from_status, to: e.to_status, note: e.note, at: e.created_at })),
     });
   });
 }
 
-module.exports = { codRoutes, TRANSITIONS };
+module.exports = { codRoutes, FLOWS };

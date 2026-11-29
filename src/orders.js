@@ -1,6 +1,8 @@
 const express = require('express');
+const logger = require('./logger');
 const { codRoutes } = require('./cod');
 const payments = require('./payments');
+const { startCheckout } = require('./payments/stripe');
 const { ORDER_SELECT, toApi, loadOrder } = require('./order-view');
 
 const CURRENCIES = ['EUR'];
@@ -76,13 +78,16 @@ function validateOrder(body) {
   };
 }
 
-function ordersRouter(pool, { requireAdmin, limitOrders }) {
+function ordersRouter(pool, { requireAdmin, limitOrders, stripe, publicUrl }) {
   const router = express.Router();
 
   // the order and its payment are created together or not at all
   router.post('/', limitOrders, async (req, res) => {
     const { errors, order } = validateOrder(req.body);
     if (errors) return res.status(400).json({ error: 'validation_failed', details: errors });
+    if (order.payment_method === 'card' && !stripe) {
+      return res.status(503).json({ error: 'card_payments_unavailable' });
+    }
 
     const client = await pool.connect();
     let id;
@@ -112,7 +117,25 @@ function ordersRouter(pool, { requireAdmin, limitOrders }) {
       client.release();
     }
 
-    res.status(201).location(`/orders/${id}`).json(toApi(await loadOrder(pool, id)));
+    let checkoutUrl;
+    if (order.payment_method === 'card') {
+      try {
+        const session = await startCheckout(stripe, { orderId: id, items: order.items, publicUrl });
+        await pool.query('update payments set provider_session_id = $2, updated_at = now() where order_id = $1', [
+          id,
+          session.id,
+        ]);
+        checkoutUrl = session.url;
+      } catch (err) {
+        logger.error('could not start the card checkout', { request_id: req.id, order_id: Number(id), error: err.message });
+        await payments.fail(pool, id).catch(() => {});
+        return res.status(502).json({ error: 'payment_provider_unavailable', order_id: Number(id) });
+      }
+    }
+
+    const body = toApi(await loadOrder(pool, id));
+    if (checkoutUrl) body.checkout_url = checkoutUrl;
+    res.status(201).location(`/orders/${id}`).json(body);
   });
 
   // everything below is for the shop owner only, including routes added later

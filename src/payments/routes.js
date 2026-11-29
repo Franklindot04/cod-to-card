@@ -21,7 +21,7 @@ async function inTransaction(pool, work) {
   }
 }
 
-function paymentsRouter(pool, { requireAdmin }) {
+function paymentsRouter(pool, { requireAdmin, stripe }) {
   const router = express.Router();
   router.use(requireAdmin);
 
@@ -67,7 +67,7 @@ function paymentsRouter(pool, { requireAdmin }) {
     res.json(toApi(await loadOrder(pool, result.orderId)));
   });
 
-  // fail a pending payment or refund a paid one, for methods that allow it by hand
+  // fail a pending payment or refund a paid one, for methods that allow it here
   for (const action of ['fail', 'refund']) {
     router.post(`/:orderId/${action}`, async (req, res) => {
       if (!ID.test(req.params.orderId)) return res.status(404).json({ error: 'not_found' });
@@ -83,12 +83,34 @@ function paymentsRouter(pool, { requireAdmin }) {
           return { ok: false, code: 409, body: { error: 'not_supported_for_method', method: payment.method } };
         }
 
-        try {
-          await payments[action](db, payment.order_id);
-        } catch (err) {
-          if (!(err instanceof payments.PaymentStateError)) throw err;
-          return { ok: false, code: 409, body: { error: 'invalid_payment_state', payment_status: err.paymentStatus } };
+        const needed = action === 'refund' ? 'paid' : 'pending';
+        if (payment.status !== needed) {
+          return { ok: false, code: 409, body: { error: 'invalid_payment_state', payment_status: payment.status } };
         }
+
+        if (payment.method === 'card') {
+          if (!stripe) return { ok: false, code: 503, body: { error: 'card_payments_unavailable' } };
+          if (action === 'refund') {
+            // the idempotency key means a retried request never refunds twice
+            await stripe.refunds.create(
+              { payment_intent: payment.provider_payment_id },
+              { idempotencyKey: `refund-order-${payment.order_id}` },
+            );
+          } else if (payment.provider_session_id) {
+            try {
+              await stripe.checkout.sessions.expire(payment.provider_session_id);
+            } catch (err) {
+              logger.warn('could not expire the card checkout', {
+                request_id: req.id,
+                order_id: Number(payment.order_id),
+                error: err.message,
+              });
+              return { ok: false, code: 409, body: { error: 'checkout_not_expirable' } };
+            }
+          }
+        }
+
+        await payments[action](db, payment.order_id);
         return { ok: true, orderId: payment.order_id };
       });
 

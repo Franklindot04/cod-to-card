@@ -20,12 +20,12 @@ async function listen(app) {
 // a migrated, empty database and a running app on a random port
 const ADMIN_KEY = 'test-admin-key';
 
-async function startTestApp({ orderRateLimit = 1000 } = {}) {
+async function startTestApp({ orderRateLimit = 1000, stripe = null, stripeWebhookSecret = null } = {}) {
   process.env.LOG_LEVEL = 'error';
   const pool = createPool(TEST_DATABASE_URL);
   await migrate(pool);
-  await pool.query('truncate orders restart identity cascade');
-  const http = await listen(createApp({ pool, adminKey: ADMIN_KEY, orderRateLimit }));
+  await pool.query('truncate orders, processed_events restart identity cascade');
+  const http = await listen(createApp({ pool, adminKey: ADMIN_KEY, orderRateLimit, stripe, stripeWebhookSecret }));
   return {
     pool,
     baseUrl: http.baseUrl,

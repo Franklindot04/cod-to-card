@@ -199,3 +199,33 @@ curl -X POST localhost:3000/payments/bank-transfer/confirm \
 ~~~
 
 All payment methods share the same four operations: start, confirm, fail and refund. A method only describes what is specific to it: whether it has a reference, how it is confirmed and whether it can be refunded.
+
+## Card payments
+
+Card payments go through Stripe Checkout. Placing an order with `"payment_method": "card"` returns a `checkout_url`, where the customer pays on Stripe's page. Card details never reach this service, and Stripe receives only the item names, quantities and prices.
+
+| Event from Stripe | What happens |
+|---|---|
+| `checkout.session.completed` | the payment is marked paid, if the amount and currency match the order |
+| `checkout.session.expired` | a pending payment is marked failed |
+| `charge.refunded` | a paid payment is marked refunded, unless it already is |
+
+- The webhook at `POST /payments/stripe/webhook` checks Stripe's signature against the raw request body.
+- Every event id is stored in the same transaction as the change it makes, so a repeated delivery changes nothing.
+- A payment for a different amount stays pending and is logged for review.
+- Refunds (`POST /payments/:orderId/refund`) go through Stripe. Failing a pending card payment expires its checkout.
+- Stripe calls that create or change something carry an idempotency key, so a retried request never charges or refunds twice.
+- The service refuses to start with a live Stripe key unless `ALLOW_LIVE_PAYMENTS=true` is set.
+
+Prepaid orders, both card and bank transfer, can only be shipped once paid. They then go to `delivered`, or to `refused` and `returned`, with no cash steps.
+
+### Trying it locally
+
+Put a Stripe test secret key in `.env` as `STRIPE_SECRET_KEY`, then forward Stripe's events to the app:
+
+~~~bash
+stripe listen --forward-to localhost:3000/payments/stripe/webhook \
+  --events checkout.session.completed,checkout.session.expired,charge.refunded
+~~~
+
+`stripe listen --print-secret` gives the signing secret for `STRIPE_WEBHOOK_SECRET`. Pay with the test card `4242 4242 4242 4242`, any future expiry and any CVC.

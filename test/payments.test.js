@@ -130,7 +130,7 @@ test('a refused delivery fails the payment', async () => {
   assert.strictEqual((await res.json()).payment.status, 'failed');
 });
 
-test('the delivery flow is for cash on delivery orders only', async () => {
+test('a prepaid order cannot ship before it is paid', async () => {
   const order = await placeOrder('bank_transfer');
   const res = await post(`/orders/${order.id}/status`, { status: 'shipped', courier_name: 'Courier One' });
   assert.strictEqual(res.status, 409);
