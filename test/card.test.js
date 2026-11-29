@@ -116,7 +116,7 @@ test('a card order returns a checkout link and starts a stripe session in euro',
   const { params, options } = stripe.calls.sessions.at(-1);
   assert.strictEqual(options.idempotencyKey, `checkout-order-${body.id}`);
   assert.strictEqual(params.metadata.order_id, String(body.id));
-  assert.deepStrictEqual(params.payment_method_types, ['card']);
+  assert.deepStrictEqual(params.allowed_payment_method_types, ['card']);
   assert.deepStrictEqual(
     params.line_items.map((l) => [l.quantity, l.price_data.currency, l.price_data.unit_amount, l.price_data.product_data.name]),
     [
