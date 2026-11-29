@@ -13,6 +13,7 @@ set -euo pipefail
 AZ_RG=rg-cod-to-card
 AZ_PG=psql-cod-to-card-3kc29h
 AZ_VAULT=kv-codtocard-3kc29h
+AZ_APP_URL=https://ca-cod-to-card.agreeablemoss-08695937.northeurope.azurecontainerapps.io
 REGION=eu-north-1
 CLUSTER=cod-to-card
 SERVICE=cod-to-card
@@ -124,7 +125,7 @@ setup() {
     > "$WORK/tunnel.log" 2>&1 &
   TUNNEL_PID=$!
   disown "$TUNNEL_PID"
-  for i in $(seq 1 30); do
+  for i in $(seq 1 60); do
     grep -q "Waiting for connections" "$WORK/tunnel.log" && break
     sleep 1
   done
@@ -145,10 +146,28 @@ check() {
   done
 }
 
+# container apps scales to zero when idle, and a cold start takes close to a minute.
+# a move towards azure wakes it before the old side is frozen.
+warm() {
+  [ "$1" = azure ] || return 0
+  local i
+  log "waking azure before anything is frozen"
+  for i in $(seq 1 24); do
+    if curl -fsS -o /dev/null --max-time 10 "$AZ_APP_URL/ready"; then
+      log "azure is awake"
+      return 0
+    fi
+    sleep 5
+  done
+  log "azure did not wake up, nothing was changed"
+  exit 1
+}
+
 move() {
   local from=$1 to=$2 t0 t1 t2 t3 t4 a b
   [ "$from" != "$to" ] || { echo "from and to must differ"; exit 1; }
   setup
+  warm "$to"
   log "before: $from $(totals "$from") ($(state "$from")), $to $(totals "$to") ($(state "$to"))"
 
   t0=$(date +%s)
