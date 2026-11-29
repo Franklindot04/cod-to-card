@@ -137,7 +137,7 @@ The script checks the digests again and adds the image, its digest and the merge
 To deploy or roll back to a release, deploy its commit:
 
 ```bash
-gh workflow run deploy-azure.yml -f image_tag=$(git rev-list -n 1 v0.2.0)
+gh workflow run deploy.yml -f target=azure -f image_tag=$(git rev-list -n 1 v0.2.0)
 ```
 
 ## Cash on delivery flow
