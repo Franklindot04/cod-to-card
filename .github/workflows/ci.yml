@@ -48,6 +48,11 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
+      - name: alert rules
+        run: |
+          image=prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+          docker run --rm --entrypoint promtool -v "$PWD/observability/prometheus:/rules:ro" "$image" check config --syntax-only /rules/prometheus.yml
+          docker run --rm --entrypoint promtool -v "$PWD/observability/prometheus:/rules:ro" -w /rules "$image" test rules alerts.test.yml
       - name: dependency audit
         run: npm audit --audit-level=high
 
