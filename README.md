@@ -230,6 +230,10 @@ stripe listen --forward-to localhost:3000/payments/stripe/webhook \
 
 `stripe listen --print-secret` gives the signing secret for `STRIPE_WEBHOOK_SECRET`. Pay with the test card `4242 4242 4242 4242`, any future expiry and any CVC.
 
+## Reliability
+
+Service level objectives for order creation with an error budget and a burn alert are in [docs/slos.md](docs/slos.md). Every alert links to a runbook in [docs/runbooks](docs/runbooks). Backups, a tested restore and the measured recovery time are in [docs/backup-restore.md](docs/backup-restore.md).
+
 ## Moving between clouds
 
 The live service can move between Azure and AWS behind one CloudFront address, with its data, a comparison before the switch and a tested rollback. The runbook and measured downtime are in [docs/migration.md](docs/migration.md).
