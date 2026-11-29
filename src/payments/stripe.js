@@ -22,7 +22,7 @@ async function startCheckout(stripe, { orderId, items, publicUrl }) {
     {
       mode: 'payment',
       // cards only, which still covers apple pay, google pay and link
-      payment_method_types: ['card'],
+      allowed_payment_method_types: ['card'],
       client_reference_id: String(orderId),
       metadata: { order_id: String(orderId) },
       payment_intent_data: { metadata: { order_id: String(orderId) } },
