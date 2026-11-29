@@ -58,6 +58,7 @@ Write downtime is the longest gap between two successful orders in the probe log
 - **Nothing is frozen until both databases answer.** In run 3a, the tunnel to RDS was slow to start, so the script stopped before the freeze and users saw nothing. The wait for the tunnel is now 60 seconds.
 - **Compare after the freeze, not before.** In run 1 one order landed between the first count and the freeze. Counts taken before the freeze cannot be trusted.
 - **ECS Exec needs a task role on the running revision.** The service refuses to turn exec on while its current task definition has no task role. Because the pipeline owns the revisions, the order is: add the role in Terraform, let the deploy role pass it, roll out a revision that has it, then turn exec on.
+- **A frozen side must still be able to start.** After the final move, a deploy to the frozen Azure side failed. The app ran its migration step on start, and even with nothing to apply that step writes, which a read-only database refuses. No new container could start, so a rollback would have stopped at the warm-up. When the database is read-only, the migration step now only checks that the schema is complete, and the app starts if nothing is missing.
 
 ## Known limits
 
