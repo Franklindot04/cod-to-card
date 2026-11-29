@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const client = require('prom-client');
+const client = require('@prometheus-io/client');
 const logger = require('./logger');
 
 function digest(value) {
