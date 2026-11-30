@@ -106,6 +106,8 @@ curl -s "$(terraform output -raw app_url)/ready"
 
    The pipeline registers task definition revisions of its own, which Terraform does not track. Remove them as well:
 
+   Run this once the destroy has finished. Terraform only deregisters its own revisions, so they are deleted here too. Deleted ECS clusters, services and security group rules can stay in the tag search below for a while after they are gone. Check them directly with `describe` if they do.
+
    ~~~bash
    aws ecs list-task-definitions --family-prefix cod-to-card --status ACTIVE --query 'taskDefinitionArns[]' --output text \
      | tr '\t' '\n' | xargs -I{} aws ecs deregister-task-definition --task-definition {} --query taskDefinition.revision --output text
@@ -127,7 +129,7 @@ curl -s "$(terraform output -raw app_url)/ready"
    ~~~bash
    B=$(sed -n 's/^bucket *= *"\(.*\)"/\1/p' infra/aws/backend.hcl)
    for kind in Versions DeleteMarkers; do
-     objs=$(aws s3api list-object-versions --bucket "$B" --query "{Objects: $kind[].{Key:Key,VersionId:VersionId}}" --output json)
+     objs=$(aws s3api list-object-versions --bucket "$B" --query "{Objects: ${kind}[].{Key:Key,VersionId:VersionId}}" --output json)
      [ "$(echo "$objs" | jq '.Objects | length')" -gt 0 ] && aws s3api delete-objects --bucket "$B" --delete "$objs" >/dev/null
    done
    aws s3api delete-bucket --bucket "$B"

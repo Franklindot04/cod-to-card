@@ -4,6 +4,8 @@
 
 An order service for a shop that starts with cash on delivery and grows into bank transfer and card payments. It runs on Azure and AWS from the same image, can move between them with its data, and comes with metrics, alerts, service level objectives, runbooks and a tested restore.
 
+**Status:** complete at v1.0.0. Both cloud stacks were taken down after the final drills, and can be rebuilt from `infra/` with the steps in [docs/azure.md](docs/azure.md) and [docs/aws.md](docs/aws.md).
+
 ## How it grew
 
 The project was built in stages, each one a pull request with its own issue, and most of them a release:
