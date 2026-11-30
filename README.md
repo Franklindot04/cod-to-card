@@ -249,3 +249,7 @@ gh workflow run deploy.yml -f target=aws -f image_tag=<commit sha>
 | `scripts/` | state bootstrap, release page, link check, restore test, migration drill |
 | `.github/workflows/` | CI, deploys to either cloud, releases |
 | `docs/` | everything above in detail |
+
+## License
+
+MIT, see [LICENSE](LICENSE). To report a security problem, see [SECURITY.md](SECURITY.md).
