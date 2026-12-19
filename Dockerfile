@@ -15,6 +15,9 @@ COPY src ./src
 COPY migrations ./migrations
 COPY public ./public
 
+# pick up security fixes published for the base image since it was built
+RUN apk upgrade --no-cache
+
 # the running service only needs node, so drop the package managers that come
 # with the base image. this removes their bundled dependencies from the image
 # and keeps them out of the vulnerability scan
